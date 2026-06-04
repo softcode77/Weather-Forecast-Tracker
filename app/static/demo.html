@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Weather Forecast Tracker — Demo</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+
+    h1 {
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: #38bdf8;
+      margin-bottom: .25rem;
+    }
+    .subtitle {
+      font-size: .85rem;
+      color: #64748b;
+      margin-bottom: 2rem;
+    }
+
+    /* ── Layout ─────────────────────────────────────── */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 1.25rem;
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    /* ── Card ───────────────────────────────────────── */
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 1.4rem 1.6rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+    .card-title {
+      font-size: 1rem;
+      font-weight: 600;
+      color: #94a3b8;
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+    }
+    .card-title .method {
+      font-size: .7rem;
+      background: #0ea5e9;
+      color: #fff;
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-weight: 700;
+      letter-spacing: .05em;
+    }
+    .endpoint-url {
+      font-family: "SF Mono", "Fira Code", monospace;
+      font-size: .78rem;
+      color: #38bdf8;
+      background: #0f172a;
+      padding: .5rem .75rem;
+      border-radius: 6px;
+      word-break: break-all;
+    }
+
+    /* ── Form elements ──────────────────────────────── */
+    .field { display: flex; flex-direction: column; gap: .3rem; }
+    label { font-size: .78rem; color: #94a3b8; font-weight: 500; }
+    input {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      color: #e2e8f0;
+      font-size: .9rem;
+      padding: .5rem .75rem;
+      transition: border-color .15s;
+      width: 100%;
+    }
+    input:focus { outline: none; border-color: #38bdf8; }
+
+    .fields-row { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+
+    button {
+      background: #0ea5e9;
+      border: none;
+      border-radius: 7px;
+      color: #fff;
+      cursor: pointer;
+      font-size: .9rem;
+      font-weight: 600;
+      padding: .6rem 1.2rem;
+      transition: background .15s;
+      align-self: flex-start;
+    }
+    button:hover { background: #38bdf8; }
+    button:active { background: #0284c7; }
+    button:disabled { background: #334155; cursor: not-allowed; }
+
+    /* ── Response panel ─────────────────────────────── */
+    .response-panel {
+      border-radius: 8px;
+      font-family: "SF Mono", "Fira Code", monospace;
+      font-size: .8rem;
+      min-height: 2.5rem;
+      padding: .75rem;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .response-panel.idle { display: none; }
+    .response-panel.loading {
+      background: #0f172a;
+      color: #64748b;
+      display: block;
+    }
+    .response-panel.ok {
+      background: #052e16;
+      border: 1px solid #166534;
+      color: #86efac;
+      display: block;
+    }
+    .response-panel.err {
+      background: #2d0a0a;
+      border: 1px solid #991b1b;
+      color: #fca5a5;
+      display: block;
+    }
+
+    /* ── Status badge ───────────────────────────────── */
+    #status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: .4rem;
+      font-size: .78rem;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 999px;
+      padding: .25rem .75rem;
+      margin-bottom: 1.5rem;
+    }
+    #status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #475569;
+    }
+    #status-dot.ok  { background: #22c55e; }
+    #status-dot.err { background: #ef4444; }
+
+    /* ── Snapshot table ─────────────────────────────── */
+    .table-wrap { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: .8rem; }
+    th {
+      color: #64748b;
+      font-weight: 600;
+      text-align: left;
+      padding: .4rem .6rem;
+      border-bottom: 1px solid #334155;
+    }
+    td {
+      padding: .4rem .6rem;
+      border-bottom: 1px solid #1e293b;
+      color: #cbd5e1;
+    }
+    tr:last-child td { border-bottom: none; }
+    .temp { font-weight: 700; color: #fbbf24; }
+  </style>
+</head>
+<body>
+
+<div style="max-width:1100px;margin:0 auto">
+  <h1>🌡 Weather Forecast Tracker</h1>
+  <p class="subtitle">Live demo against the local API at <code style="color:#38bdf8">http://localhost:8000</code></p>
+
+  <!-- Status badge -->
+  <div id="status-badge">
+    <span id="status-dot"></span>
+    <span id="status-text">Checking service…</span>
+  </div>
+</div>
+
+<div class="grid">
+
+  <!-- ── Card 1: Health ─────────────────────────────── -->
+  <div class="card">
+    <div class="card-title"><span class="method">GET</span> Health Check</div>
+    <div class="endpoint-url">/api/v1/health</div>
+    <p style="font-size:.82rem;color:#64748b">Liveness probe + database statistics.</p>
+    <button onclick="callHealth()">Ping</button>
+    <div id="health-resp" class="response-panel idle"></div>
+  </div>
+
+  <!-- ── Card 2: Locations ──────────────────────────── -->
+  <div class="card">
+    <div class="card-title"><span class="method">GET</span> Tracked Locations</div>
+    <div class="endpoint-url">/api/v1/locations</div>
+    <p style="font-size:.82rem;color:#64748b">Returns configured locations and polling cadence.</p>
+    <button onclick="callLocations()">Fetch</button>
+    <div id="loc-resp" class="response-panel idle"></div>
+  </div>
+
+  <!-- ── Card 3: Forecast Range ─────────────────────── -->
+  <div class="card" style="grid-column: 1 / -1">
+    <div class="card-title"><span class="method">GET</span> Forecast Range Query</div>
+    <div class="endpoint-url" id="range-url">/api/v1/forecasts/range?…</div>
+    <p style="font-size:.82rem;color:#64748b">
+      Returns the <strong style="color:#fbbf24">highest</strong> and
+      <strong style="color:#38bdf8">lowest</strong> temperature ever recorded across
+      all snapshots for a given location, date, and UTC hour.
+    </p>
+
+    <div class="fields-row">
+      <div class="field">
+        <label>Latitude</label>
+        <input id="r-lat" type="number" step="0.0001" value="39.7456" />
+      </div>
+      <div class="field">
+        <label>Longitude</label>
+        <input id="r-lon" type="number" step="0.0001" value="-97.0892" />
+      </div>
+    </div>
+
+    <div class="fields-row">
+      <div class="field">
+        <label>Date (YYYY-MM-DD, UTC)</label>
+        <input id="r-date" type="date" />
+      </div>
+      <div class="field">
+        <label>UTC Hour (0 – 23)</label>
+        <input id="r-hour" type="number" min="0" max="23" value="15" />
+      </div>
+    </div>
+
+    <div style="display:flex;gap:.75rem;align-items:center;flex-wrap:wrap">
+      <button onclick="callRange()">Query Forecast Range</button>
+      <button onclick="prefillNextHour()" style="background:#334155;font-size:.8rem">
+        Auto-fill next available hour
+      </button>
+    </div>
+
+    <div id="range-resp" class="response-panel idle"></div>
+
+    <!-- Visual result bar -->
+    <div id="range-visual" style="display:none">
+      <div style="display:flex;justify-content:space-between;font-size:.78rem;color:#64748b;margin-bottom:.3rem">
+        <span id="rv-low">Low: —</span>
+        <span id="rv-high">High: —</span>
+      </div>
+      <div style="background:#0f172a;border-radius:999px;height:12px;overflow:hidden;position:relative">
+        <div id="rv-bar"
+          style="position:absolute;top:0;bottom:0;background:linear-gradient(90deg,#38bdf8,#fbbf24);border-radius:999px;transition:width .5s">
+        </div>
+      </div>
+      <div style="font-size:.75rem;color:#475569;margin-top:.3rem">
+        Spread: <span id="rv-spread" style="color:#e2e8f0;font-weight:600"></span>°
+        &nbsp;|&nbsp; Snapshots: <span id="rv-count" style="color:#e2e8f0;font-weight:600"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Card 4: Forecast browser ───────────────────── -->
+  <div class="card" style="grid-column: 1 / -1">
+    <div class="card-title">📅 Hourly Forecast Browser</div>
+    <p style="font-size:.82rem;color:#64748b">
+      Queries the next 24 hours one-by-one for the location above and displays
+      all non-empty slots in a table. Runs multiple requests — may take a few seconds.
+    </p>
+    <div style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap">
+      <button onclick="runBrowser()">Browse Next 24 Hours</button>
+      <div id="browser-progress" style="font-size:.8rem;color:#64748b"></div>
+    </div>
+    <div class="table-wrap" id="browser-table-wrap" style="display:none">
+      <table>
+        <thead>
+          <tr>
+            <th>Date (UTC)</th>
+            <th>Hour (UTC)</th>
+            <th>Highest °F</th>
+            <th>Lowest °F</th>
+            <th>Spread</th>
+            <th>Snapshots</th>
+          </tr>
+        </thead>
+        <tbody id="browser-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div><!-- /grid -->
+
+<script>
+const API = 'http://localhost:8000/api/v1';
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+function setPanel(id, state, text) {
+  const el = document.getElementById(id);
+  el.className = 'response-panel ' + state;
+  el.textContent = text;
+}
+
+async function apiFetch(path) {
+  const r = await fetch(API + path);
+  const body = await r.json();
+  return { ok: r.ok, status: r.status, body };
+}
+
+// ── Status badge on load ──────────────────────────────────────────────────────
+
+async function checkStatus() {
+  try {
+    const { ok, body } = await apiFetch('/health');
+    const dot  = document.getElementById('status-dot');
+    const text = document.getElementById('status-text');
+    if (ok) {
+      dot.className = 'ok';
+      text.textContent =
+        `Service OK · ${body.locations_tracked} location(s) tracked · ${body.total_snapshots} snapshot(s) stored`;
+    } else {
+      dot.className = 'err';
+      text.textContent = 'Service returned an error';
+    }
+  } catch (e) {
+    document.getElementById('status-dot').className = 'err';
+    document.getElementById('status-text').textContent =
+      'Cannot reach http://localhost:8000 — is the server running?';
+  }
+}
+
+// ── Card 1: Health ───────────────────────────────────────────────────────────
+
+async function callHealth() {
+  setPanel('health-resp', 'loading', 'Loading…');
+  try {
+    const { ok, body } = await apiFetch('/health');
+    setPanel('health-resp', ok ? 'ok' : 'err', JSON.stringify(body, null, 2));
+  } catch (e) {
+    setPanel('health-resp', 'err', 'Network error: ' + e.message);
+  }
+  checkStatus();
+}
+
+// ── Card 2: Locations ─────────────────────────────────────────────────────────
+
+async function callLocations() {
+  setPanel('loc-resp', 'loading', 'Loading…');
+  try {
+    const { ok, body } = await apiFetch('/locations');
+    setPanel('loc-resp', ok ? 'ok' : 'err', JSON.stringify(body, null, 2));
+  } catch (e) {
+    setPanel('loc-resp', 'err', 'Network error: ' + e.message);
+  }
+}
+
+// ── Card 3: Forecast Range ────────────────────────────────────────────────────
+
+function buildRangeUrl() {
+  const lat  = document.getElementById('r-lat').value;
+  const lon  = document.getElementById('r-lon').value;
+  const date = document.getElementById('r-date').value;
+  const hour = document.getElementById('r-hour').value;
+  return `/forecasts/range?lat=${lat}&lon=${lon}&date=${date}&hour=${hour}`;
+}
+
+// Live URL preview
+['r-lat','r-lon','r-date','r-hour'].forEach(id =>
+  document.getElementById(id).addEventListener('input', () => {
+    document.getElementById('range-url').textContent =
+      '/api/v1' + buildRangeUrl();
+  })
+);
+
+async function callRange() {
+  const url = buildRangeUrl();
+  document.getElementById('range-url').textContent = '/api/v1' + url;
+  setPanel('range-resp', 'loading', 'Querying…');
+  document.getElementById('range-visual').style.display = 'none';
+  try {
+    const { ok, status, body } = await apiFetch(url);
+    setPanel('range-resp', ok ? 'ok' : 'err', JSON.stringify(body, null, 2));
+    if (ok) renderVisual(body);
+  } catch (e) {
+    setPanel('range-resp', 'err', 'Network error: ' + e.message);
+  }
+}
+
+function renderVisual(body) {
+  const lo = body.lowest_temperature;
+  const hi = body.highest_temperature;
+  const spread = (hi - lo).toFixed(1);
+
+  document.getElementById('rv-low').textContent  = `Low: ${lo}°${body.temperature_unit}`;
+  document.getElementById('rv-high').textContent = `High: ${hi}°${body.temperature_unit}`;
+  document.getElementById('rv-spread').textContent = spread;
+  document.getElementById('rv-count').textContent  = body.observation_count;
+
+  // Bar width represents spread relative to a ±30° window for visual impact
+  const pct = Math.min(100, Math.max(4, (spread / 30) * 100));
+  document.getElementById('rv-bar').style.width = pct + '%';
+  document.getElementById('range-visual').style.display = 'block';
+}
+
+// Pre-fill a sensible date+hour (tomorrow at 15:00 UTC)
+function prefillNextHour() {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + 1);
+  const yyyy = d.getUTCFullYear();
+  const mm   = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const dd   = String(d.getUTCDate()).padStart(2, '0');
+  document.getElementById('r-date').value = `${yyyy}-${mm}-${dd}`;
+  document.getElementById('r-hour').value = '15';
+  document.getElementById('range-url').textContent = '/api/v1' + buildRangeUrl();
+}
+
+// ── Card 4: Forecast Browser ──────────────────────────────────────────────────
+
+async function runBrowser() {
+  const lat  = document.getElementById('r-lat').value;
+  const lon  = document.getElementById('r-lon').value;
+  const tbody = document.getElementById('browser-tbody');
+  const prog  = document.getElementById('browser-progress');
+  tbody.innerHTML = '';
+  document.getElementById('browser-table-wrap').style.display = 'none';
+
+  const now = new Date();
+  // Build next 24 date+hour slots (UTC)
+  const slots = [];
+  for (let i = 1; i <= 24; i++) {
+    const d = new Date(Date.UTC(
+      now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(),
+      now.getUTCHours() + i
+    ));
+    slots.push({
+      date: `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`,
+      hour: d.getUTCHours()
+    });
+  }
+
+  let found = 0;
+  for (let i = 0; i < slots.length; i++) {
+    const { date, hour } = slots[i];
+    prog.textContent = `Checking ${i + 1} / ${slots.length}…`;
+    try {
+      const { ok, body } = await apiFetch(
+        `/forecasts/range?lat=${lat}&lon=${lon}&date=${date}&hour=${hour}`
+      );
+      if (ok) {
+        found++;
+        const spread = (body.highest_temperature - body.lowest_temperature).toFixed(1);
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${date}</td>
+          <td>${String(hour).padStart(2,'0')}:00</td>
+          <td class="temp">${body.highest_temperature}°${body.temperature_unit}</td>
+          <td class="temp" style="color:#38bdf8">${body.lowest_temperature}°${body.temperature_unit}</td>
+          <td>${spread}°</td>
+          <td>${body.observation_count}</td>`;
+        tbody.appendChild(tr);
+        document.getElementById('browser-table-wrap').style.display = 'block';
+      }
+    } catch (_) { /* skip on network error */ }
+  }
+
+  prog.textContent = found > 0
+    ? `Done — ${found} slot(s) with data found.`
+    : 'No data yet — wait for the first poll to complete (or check your location config).';
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+
+// Set today's date as default for the range query
+;(function init() {
+  const d = new Date();
+  const yyyy = d.getUTCFullYear();
+  const mm   = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const dd   = String(d.getUTCDate()).padStart(2, '0');
+  document.getElementById('r-date').value = `${yyyy}-${mm}-${dd}`;
+  document.getElementById('range-url').textContent = '/api/v1' + buildRangeUrl();
+  checkStatus();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+services:
+  weather-tracker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: weather-forecast-tracker
+    ports:
+      - "8000:8000"
+    volumes:
+      # Persist the SQLite database across container restarts
+      - ./data:/app/data
+      # Mount the locations config so you can update it without rebuilding
+      - ./config:/app/config:ro
+    environment:
+      POLL_INTERVAL_MINUTES: "${POLL_INTERVAL_MINUTES:-60}"
+      DATABASE_URL: "sqlite+aiosqlite:///data/forecasts.db"
+      NWS_API_USER_AGENT: "${NWS_API_USER_AGENT:-WeatherForecastTracker/1.0 (contact@example.com)}"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - "import urllib.request, sys; r = urllib.request.urlopen('http://localhost:8000/api/v1/health', timeout=5); sys.exit(0 if r.status == 200 else 1)"
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
